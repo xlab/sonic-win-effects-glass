@@ -20,13 +20,15 @@
 #include "scene/scene.h"
 #include "scene/surfaceitem.h"
 #include "scene/windowitem.h"
+#ifndef GLASS_X11
 #include "wayland/blur.h"
 #include "wayland/contrast.h"
 #include "wayland/display.h"
 #include "wayland/surface.h"
+#endif
 #include "window.h"
 
-#if PLASMA_VERSION >= 0x060404
+#if PLASMA_VERSION >= 0x060404 && !defined(GLASS_X11)
 #include <scene/backgroundeffectitem.h>
 #endif
 
@@ -61,11 +63,13 @@ namespace KWin
 
 static const QByteArray s_blurAtomName = QByteArrayLiteral("_KDE_NET_WM_BLUR_BEHIND_REGION");
 
+#ifndef GLASS_X11
 BlurManagerInterface *BlurEffect::s_blurManager = nullptr;
 QTimer *BlurEffect::s_blurManagerRemoveTimer = nullptr;
 
 ContrastManagerInterface *BlurEffect::s_contrastManager = nullptr;
 QTimer *BlurEffect::s_contrastManagerRemoveTimer = nullptr;
+#endif
 
 static QMatrix4x4 colorTransformMatrix(qreal saturation, qreal contrast, qreal brightness)
 {
@@ -175,6 +179,7 @@ BlurEffect::BlurEffect()
     }
 #endif
 
+#ifndef GLASS_X11
     if (effects->waylandDisplay()) {
         if (!s_blurManagerRemoveTimer) {
             s_blurManagerRemoveTimer = new QTimer(QCoreApplication::instance());
@@ -202,6 +207,7 @@ BlurEffect::BlurEffect()
             s_contrastManager = new ContrastManagerInterface(effects->waylandDisplay(), s_contrastManagerRemoveTimer);
         }
     }
+#endif
 
     connect(effects, &EffectsHandler::windowAdded, this, &BlurEffect::slotWindowAdded);
     connect(effects, &EffectsHandler::windowDeleted, this, &BlurEffect::slotWindowDeleted);
@@ -228,6 +234,7 @@ BlurEffect::BlurEffect()
 
 BlurEffect::~BlurEffect()
 {
+#ifndef GLASS_X11
     // When compositing is restarted, avoid removing the manager immediately.
     if (s_blurManager) {
         s_blurManagerRemoveTimer->start(1000);
@@ -236,6 +243,7 @@ BlurEffect::~BlurEffect()
     if (s_contrastManager) {
         s_contrastManagerRemoveTimer->start(1000);
     }
+#endif
 }
 
 void BlurEffect::initBlurStrengthValues()
@@ -309,7 +317,7 @@ void BlurEffect::reconfigure(ReconfigureFlags flags)
         m_settings.general.contrast,
         m_settings.general.brightness
     );
-#if PLASMA_VERSION >= 0x060404
+#if PLASMA_VERSION >= 0x060404 && !defined(GLASS_X11)
     for (auto &[window, data] : m_windows) {
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
     }
@@ -353,6 +361,7 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
     }
 #endif
 
+#ifndef GLASS_X11
     if (SurfaceInterface *surface = w->surface()) {
         if (surface->blur()) {
             content = surface->blur()->region();
@@ -362,6 +371,7 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
             contrast = surface->contrast()->contrast();
         }
     }
+#endif
 
     if (auto internal = w->internalWindow()) {
         const auto property = internal->property("kwin_blur");
@@ -396,14 +406,14 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
         data.content = content;
         data.frame = frame;
         data.colorMatrix = colorTransformMatrix(saturation.value_or(1.0), contrast.value_or(1.0), 1.0);
-#if PLASMA_VERSION < 0x060404
-        data.windowEffect = ItemEffect(w->windowItem());
-#else
+#if PLASMA_VERSION >= 0x060404 && !defined(GLASS_X11)
         if (!data.blurItem) {
             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
         }
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
         data.blurItem->setEffectBoundingRect(blurRegion(w).boundingRect());
+#else
+        data.windowEffect = ItemEffect(w->windowItem());
 #endif
     } else {
         if (auto it = m_windows.find(w); it != m_windows.end()) {
@@ -415,6 +425,7 @@ void BlurEffect::updateBlurRegion(EffectWindow *w)
 
 void BlurEffect::slotWindowAdded(EffectWindow *w)
 {
+#ifndef GLASS_X11
     SurfaceInterface *surf = w->surface();
 
     if (surf) {
@@ -429,6 +440,7 @@ void BlurEffect::slotWindowAdded(EffectWindow *w)
             }
         });
     }
+#endif
 
     windowFrameGeometryChangedConnections[w] = connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this,w]() {
         if (w) {
@@ -594,7 +606,7 @@ void BlurEffect::prePaintScreen(ScreenPrePaintData &data, std::chrono::milliseco
     m_paintedDeviceArea = BlurRegion();
     m_currentDeviceBlur = BlurRegion();
 #ifdef GLASS_X11
-    m_currentOutput = effects->waylandDisplay() ? data.screen : nullptr;
+    m_currentOutput = data.screen;
 #else
     m_currentOutput = data.view;
 #endif

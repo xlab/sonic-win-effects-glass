@@ -21,9 +21,11 @@
 namespace KWin
 {
 
+#ifndef GLASS_X11
+class BackgroundEffectItem;
 class BlurManagerInterface;
 class ContrastManagerInterface;
-class BackgroundEffectItem;
+#endif
 
 #ifdef GLASS_X11
 using BlurOutput = Output;
@@ -54,7 +56,7 @@ struct BlurEffectData
      *  color spaces and even different windows on them
      */
     std::unordered_map<BlurOutput *, BlurRenderData> render;
-#if PLASMA_VERSION >= 0x060404
+#if PLASMA_VERSION >= 0x060404 && !defined(GLASS_X11)
     std::unique_ptr<BackgroundEffectItem> blurItem;
 #endif
 
@@ -212,11 +214,13 @@ private:
     QMap<EffectWindow *, QMetaObject::Connection> windowFrameGeometryChangedConnections;
     std::unordered_map<EffectWindow *, BlurEffectData> m_windows;
 
+#ifndef GLASS_X11
     static BlurManagerInterface *s_blurManager;
     static QTimer *s_blurManagerRemoveTimer;
 
     static ContrastManagerInterface *s_contrastManager;
     static QTimer *s_contrastManagerRemoveTimer;
+#endif
 };
 
 inline bool BlurEffect::provides(Effect::Feature feature)
